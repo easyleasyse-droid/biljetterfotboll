@@ -4,6 +4,8 @@ const API_KEY = process.env.SE365_API_KEY;
 export const SE365_AFFILIATE_ID = '5jutr9xaq8h3j';
 
 const BASE_URL = 'https://api-v2.sportsevents365.com';
+const MAX_PAGES_PER_TOURNAMENT = 15;
+const PAGE_TIMEOUT_MS = 5000;
 
 const TOURNAMENT_IDS = [
   9,   // Premier League
@@ -16,20 +18,17 @@ const TOURNAMENT_IDS = [
   15   // Eredivisie
 ];
 
-// Bygger exakta djuplänkar med ditt affiliate-ID
 function buildSportsEvents365Url(targetUrl: string, homeTeam?: string): string {
   if (targetUrl && targetUrl.trim().length > 0) {
-    let url = targetUrl.trim();
+    const url = targetUrl.trim();
     const separator = url.includes('?') ? '&' : '?';
     return `${url}${separator}a_aid=${SE365_AFFILIATE_ID}`;
   }
-  
-  // Reservlänk om direktlänk saknas för matchen
+
   const cleanHome = encodeURIComponent(homeTeam || '');
-  return `https://www.sportsevents365.com/?a_aid=${SE365_AFFILIATE_ID}`;
+  return `https://www.sportsevents365.com/?a_aid=${SE365_AFFILIATE_ID}${cleanHome ? `&q=${cleanHome}` : ''}`;
 }
 
-// Formaterar datum till YYYY-MM-DD
 function parseSe365Date(dateStr: string): string {
   if (!dateStr) return '';
   if (dateStr.includes('/')) {
@@ -42,21 +41,19 @@ function parseSe365Date(dateStr: string): string {
   return dateStr.split('T')[0];
 }
 
-// Rensar och standardiserar lagnamn (t.ex. München -> Munchen)
 function cleanTeamName(name: string): string {
   if (!name) return '';
   return name
     .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "") // Tar bort diakritiska tecken (ü -> u, é -> e, ö -> o)
+    .replace(/[\u0300-\u036f]/g, "")
     .trim();
 }
 
-// Hämtar en enskild sida för en turnering
 async function fetchTournamentPage(tournamentId: number, page: number, authHeader: string) {
   const url = `${BASE_URL}/events/tournament/${tournamentId}?apiKey=${API_KEY}&currency=EUR&page=${page}`;
-  
+
   const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), 8000);
+  const timeoutId = setTimeout(() => controller.abort(), PAGE_TIMEOUT_MS);
 
   try {
     const response = await fetch(url, {
@@ -65,7 +62,7 @@ async function fetchTournamentPage(tournamentId: number, page: number, authHeade
         'Authorization': authHeader,
         'Accept': 'application/json',
       },
-      next: { revalidate: 3600 },
+      cache: 'no-store',
       signal: controller.signal,
     });
 
@@ -77,7 +74,7 @@ async function fetchTournamentPage(tournamentId: number, page: number, authHeade
 
     const json = await response.json();
     const rawEvents = json.data || json.events || (Array.isArray(json) ? json : []);
-    
+
     if (!Array.isArray(rawEvents) || rawEvents.length === 0) {
       return [];
     }
@@ -107,37 +104,48 @@ async function fetchTournamentPage(tournamentId: number, page: number, authHeade
         city: event.city?.name || '',
         date: formattedDate,
         minPrice: parsedPrice,
-        currency: currency,
+        currency,
         url: buildSportsEvents365Url(rawUrl, homeName),
       };
     });
-  } catch (err) {
+  } catch {
     clearTimeout(timeoutId);
-    // Tyst felhantering så att sidan inte visar felmeddelanden vid nätverks-timeouts
     return [];
   }
 }
 
+async function fetchTournamentPages(tournamentId: number, authHeader: string) {
+  const matches: any[] = [];
+
+  for (let page = 1; page <= MAX_PAGES_PER_TOURNAMENT; page++) {
+    const pageMatches = await fetchTournamentPage(tournamentId, page, authHeader);
+    if (!pageMatches.length) {
+      break;
+    }
+    matches.push(...pageMatches);
+  }
+
+  return matches;
+}
+
 export async function fetchSportsEvents365Matches() {
+  if (!API_USERNAME || !API_PASSWORD || !API_KEY) {
+    return {
+      success: false,
+      count: 0,
+      matches: [],
+    };
+  }
+
   const authHeader = 'Basic ' + Buffer.from(`${API_USERNAME}:${API_PASSWORD}`).toString('base64');
-  const allMatches: any[] = [];
+  const results = await Promise.all(
+    TOURNAMENT_IDS.map((tournamentId) => fetchTournamentPages(tournamentId, authHeader))
+  );
 
-  // Hämtar upp till 15 sidor per turnering parallellt för optimal prestanda och alla matcher
-  const pageNumbers = Array.from({ length: 15 }, (_, i) => i + 1);
-
-  const tournamentRequests = TOURNAMENT_IDS.map(async (tournamentId) => {
-    const pagesResults = await Promise.all(
-      pageNumbers.map(page => fetchTournamentPage(tournamentId, page, authHeader))
-    );
-    
-    return pagesResults.flat();
-  });
-
-  const results = await Promise.all(tournamentRequests);
-  results.forEach(matches => allMatches.push(...matches));
+  const allMatches = results.flat();
 
   return {
-    success: true,
+    success: allMatches.length > 0,
     count: allMatches.length,
     matches: allMatches,
   };

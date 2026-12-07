@@ -327,6 +327,19 @@ const TEAM_ALIAS_GROUPS: string[][] = [
   ['bayern munich', 'bayern munchen', 'bayern'],
   ['borussia dortmund', 'dortmund', 'bvb'],
   ['juventus', 'juve'],
+  ['napoli', 'ssc napoli'],
+  ['as roma', 'roma'],
+  ['lazio', 'ss lazio'],
+  ['sevilla'],
+  ['valencia'],
+  ['olympique marseille', 'marseille', 'om'],
+  ['olympique lyonnais', 'lyon', 'ol'],
+  ['ajax'],
+  ['psv eindhoven', 'psv'],
+  ['feyenoord'],
+  ['benfica'],
+  ['fc porto', 'porto'],
+  ['sporting cp', 'sporting lisbon'],
 ];
 
 function stripClubSuffixes(normalized: string): string {

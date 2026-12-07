@@ -10,7 +10,7 @@ import { getSyncedUpcomingMatches } from "@/lib/getMatches";
 export const dynamic = "force-dynamic";
 
 const CACHE_TTL_MS = 60 * 60 * 1000;
-const FEED_TIMEOUT_MS = 4000;
+const FEED_TIMEOUT_MS = 12000;
 
 const memoryCache: {
   p1?: { data: any[]; expires: number };
@@ -38,7 +38,11 @@ async function getCachedFeed<T>(
   }
 
   const fresh = await withTimeout(fetcher(), FEED_TIMEOUT_MS, (cached?.data as T) ?? fallback);
-  if (fresh && (Array.isArray(fresh) ? fresh.length > 0 : true)) {
+  const hasData = Array.isArray(fresh)
+    ? fresh.length > 0
+    : Boolean(fresh && Array.isArray((fresh as any).matches) && (fresh as any).matches.length > 0);
+
+  if (hasData) {
     memoryCache[key] = { data: fresh as any, expires: now + CACHE_TTL_MS };
   }
   return fresh;
@@ -94,22 +98,15 @@ const getSearchUrl = (
   const combinedQuery = encodeURIComponent(`${cleanHome} ${cleanAway}`);
 
   const domainMap: Record<string, string> = {
-    "StubHub": "https://www.stubhub.se/",
     "Ticombo": `https://ticombo.prf.hn/click/camref:1100l5Rouq/destination:${encodeURIComponent('https://www.ticombo.com/en/sports-tickets/football')}`,
     "P1 Travel": `https://p1travel.prf.hn/click/camref:1100l5RoWA/destination:${encodeURIComponent(`https://www.p1travel.com/en/search?q=${encodeURIComponent(cleanHome)}`)}`,
     "Sports Events 365": `https://www.sportsevents365.com/?a_aid=5jutr9xaq8h3j`,
     "Gigsberg": `https://www.awin1.com/cread.php?awinmid=122390&awinaffid=3043299&ued=${encodeURIComponent(`https://www.gigsberg.com/search?q=${combinedQuery}`)}`,
     "Football Ticket Net": `https://www.footballticketnet.com/search?q=${combinedQuery}`,
-    "TicketNetwork": `https://www.awin1.com/cread.php?awinmid=12028&awinaffid=3043299&ued=${encodeURIComponent(`https://www.ticketnetwork.com/search?q=${combinedQuery}`)}`,
     "OLKA Express": matchDate ? getOlkaUrl(homeTeam, awayTeam, matchDate) : `https://www.olkaexpress.se/`,
   };
 
   return domainMap[merchantName] || `https://www.google.com/search?q=${combinedQuery}`;
-};
-
-const getChampionsTravelUrl = (homeTeam: string): string => {
-  const cleanHome = homeTeam.replace(/\bfc\b|\bac\b|\bafc\b/gi, "").trim();
-  return `https://www.championstravel.co.uk/search?q=${encodeURIComponent(cleanHome)}`;
 };
 
 const cleanTeamStrForSE365 = (str: string) => {
@@ -209,8 +206,8 @@ async function getMatchesData(limit = 0, leagueFilter = "") {
     const basePrice = 1100 + (index * 120) % 750;
     const offers: any[] = [];
 
-    const manualOffers = getManualOffersForMatch(m.homeKey, m.awayKey, m.date);
-    manualOffers.forEach((manual) => {
+    const manualOffersForThisMatch = getManualOffersForMatch(m.homeKey, m.awayKey, m.date);
+    manualOffersForThisMatch.forEach((manual) => {
       let mappedType = 'ticket';
       if (manual.productType === 'hotell') mappedType = 'hotel';
       if (manual.productType === 'flyg') mappedType = 'flight';
@@ -338,8 +335,7 @@ async function getMatchesData(limit = 0, leagueFilter = "") {
       const gigsbergMatches = awinTickets.filter(
         (t) =>
           t.merchantName.toLowerCase().includes("gigsberg") ||
-          t.merchantId === "122390" ||
-          t.merchantId === "107817"
+          t.merchantId === "117212"
       );
       if (gigsbergMatches.length > 0) {
         const bestGigsberg = gigsbergMatches.reduce((prev, curr) =>
@@ -368,8 +364,7 @@ async function getMatchesData(limit = 0, leagueFilter = "") {
           t.merchantName.toLowerCase().includes("football") ||
           t.merchantName.toLowerCase().includes("ftn") ||
           t.merchantName.toLowerCase().includes("ticket net") ||
-          t.merchantId === "113393" ||
-          t.merchantId === "107817"
+          t.merchantId === "109002" 
       );
       if (ftnMatches.length > 0) {
         const bestFTN = ftnMatches.reduce((prev, curr) =>
@@ -388,35 +383,6 @@ async function getMatchesData(limit = 0, leagueFilter = "") {
             deliveryType: "E-biljett / Mobil",
             isVerified: true,
             url: bestFTN.url,
-            type: "ticket"
-          });
-        }
-      }
-
-      const tnMatches = awinTickets.filter(
-        (t) =>
-          t.merchantName.toLowerCase().includes("ticketnetwork") ||
-          t.merchantName.toLowerCase().includes("ticket network") ||
-          t.merchantId === "117212" ||
-          t.merchantId === "12028"
-      );
-      if (tnMatches.length > 0) {
-        const bestTN = tnMatches.reduce((prev, curr) =>
-          prev.priceSEK < curr.priceSEK ? prev : curr
-        );
-        if (bestTN.priceSEK > 0) {
-          offers.push({
-            id: `o-${matchId}-ticketnetwork`,
-            merchantName: "TicketNetwork",
-            rating: 4.5,
-            reviewsCount: 1120,
-            section: "Verifierad Säljare",
-            category: "Standard / VIP",
-            priceSEK: bestTN.priceSEK,
-            availableQuantity: 5,
-            deliveryType: "E-biljett (Direkt)",
-            isVerified: true,
-            url: bestTN.url,
             type: "ticket"
           });
         }
@@ -441,85 +407,12 @@ async function getMatchesData(limit = 0, leagueFilter = "") {
       type: "ticket",
     });
 
-    const lftTargetUrl = "https://www.livefootballtickets.com/";
-    const lftAwinUrl = `https://www.awin1.com/cread.php?awinmid=119227&awinaffid=3043299&ued=${encodeURIComponent(lftTargetUrl)}`;
-
-    offers.push(
-      {
-        id: `o-${matchId}-lft`,
-        merchantName: "LiveFootballTickets",
-        rating: 4.8,
-        reviewsCount: 2450,
-        section: "Verifierad Marknadsplats",
-        category: "Standard / VIP",
-        priceSEK: Math.round(basePrice * 0.98),
-        availableQuantity: 12,
-        deliveryType: "E-biljett / Mobil",
-        isVerified: true,
-        url: lftAwinUrl,
-        type: "ticket"
-      },
-      {
-        id: `o-${matchId}-stubhub`,
-        merchantName: "StubHub",
-        rating: 4.8,
-        reviewsCount: 3102,
-        section: "Långsida Sektion",
-        category: "Långsida",
-        priceSEK: Math.round(basePrice * 1.25),
-        availableQuantity: 6,
-        deliveryType: "E-biljett (Direkt)",
-        isVerified: true,
-        url: getSearchUrl("StubHub", homeName, awayName, (m as any).stubhubUrl),
-        type: "ticket"
-      },
-      {
-        id: `o-${matchId}-viagogo`,
-        merchantName: "Viagogo",
-        rating: 4.4,
-        reviewsCount: 1980,
-        section: "Kortsida Nedre",
-        category: "Kortsida",
-        priceSEK: Math.round(basePrice * 0.95),
-        availableQuantity: 2,
-        deliveryType: "Mobilbiljett",
-        isVerified: true,
-        url: getSearchUrl("Viagogo", homeName, awayName),
-        type: "ticket"
-      },
-      {
-        id: `o-${matchId}-champions`,
-        merchantName: "Champions Travel",
-        rating: 4.8,
-        reviewsCount: 1250,
-        section: "Officiell Långsida",
-        category: "Långsida",
-        priceSEK: Math.round(basePrice * 1.15),
-        availableQuantity: 2,
-        deliveryType: "E-biljett (Direkt)",
-        isVerified: true,
-        url: getChampionsTravelUrl(homeName),
-        type: "ticket"
-      }
-    );
-
-    const validPrices = offers.map((o) => o.priceSEK).filter((p) => p > 0);
-    const minPrice = validPrices.length > 0 ? Math.min(...validPrices) : basePrice;
-    const manualOffersForThisMatch = getManualOffersForMatch(m.homeKey, m.awayKey, m.date);
-
-    const blockedProviders = [
-      "viagogo",
-      "champions travel",
-      "livefootballtickets",
-      "stubhub"
-    ];
-
-    let filteredOffers = offers.filter(o => {
+    const filteredOffers = offers.filter((o) => {
       const name = (o.merchantName || o.providerName || "").toLowerCase();
-      if (blockedProviders.some(blocked => name.includes(blocked))) {
-        return false;
+      if (name.includes("olka") && !o.id.endsWith("-olka")) {
+        return manualOffersForThisMatch && manualOffersForThisMatch.length > 0;
       }
-      if (name.includes("olka")) {
+      if (name === "olka express") {
         if (manualOffersForThisMatch && manualOffersForThisMatch.length > 0) {
           return manualOffersForThisMatch.some(mo => mo.bookingUrl === o.url || mo.bookingUrl === o.bookingUrl);
         }
@@ -528,6 +421,9 @@ async function getMatchesData(limit = 0, leagueFilter = "") {
     });
 
     filteredOffers.sort((a, b) => (a.priceSEK || 0) - (b.priceSEK || 0));
+
+    const validPrices = filteredOffers.map((o) => o.priceSEK).filter((p) => p > 0);
+    const minPrice = validPrices.length > 0 ? Math.min(...validPrices) : basePrice;
 
     return {
       id: matchId,
@@ -552,7 +448,7 @@ async function getMatchesData(limit = 0, leagueFilter = "") {
       time: m.time,
       stadium: homeInfo?.stadiumName || "Stadion",
       city: homeInfo?.location || "Europa",
-      priceFrom: filteredOffers.length > 0 ? filteredOffers[0].priceSEK : minPrice,
+      priceFrom: minPrice,
       totalTicketsCount: 45,
       offers: filteredOffers
     };
@@ -560,7 +456,6 @@ async function getMatchesData(limit = 0, leagueFilter = "") {
 
   return matches;
 }
-
 
 export async function GET(request: Request) {
   try {
