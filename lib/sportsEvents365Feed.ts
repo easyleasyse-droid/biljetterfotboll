@@ -69,7 +69,8 @@ async function fetchTournamentPage(tournamentId: number, page: number, authHeade
     clearTimeout(timeoutId);
 
     if (!response.ok) {
-      console.error(`SE365 HTTP ${response.status} for tournament ${tournamentId} page ${page}`);
+      const errBody = await response.text().catch(() => '');
+      console.error(`SE365 HTTP ${response.status} (tournament ${tournamentId}, page ${page}):`, errBody.slice(0, 200));
       return [];
     }
 
