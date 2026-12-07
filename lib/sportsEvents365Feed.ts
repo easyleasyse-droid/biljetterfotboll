@@ -4,8 +4,8 @@ const API_KEY = process.env.SE365_API_KEY;
 export const SE365_AFFILIATE_ID = '5jutr9xaq8h3j';
 
 const BASE_URL = 'https://api-v2.sportsevents365.com';
-const MAX_PAGES_PER_TOURNAMENT = 15;
-const PAGE_TIMEOUT_MS = 5000;
+const MAX_PAGES_PER_TOURNAMENT = 5;
+const PAGE_TIMEOUT_MS = 4000;
 
 const TOURNAMENT_IDS = [
   9,   // Premier League
@@ -69,6 +69,7 @@ async function fetchTournamentPage(tournamentId: number, page: number, authHeade
     clearTimeout(timeoutId);
 
     if (!response.ok) {
+      console.error(`SE365 HTTP ${response.status} for tournament ${tournamentId} page ${page}`);
       return [];
     }
 
@@ -108,8 +109,9 @@ async function fetchTournamentPage(tournamentId: number, page: number, authHeade
         url: buildSportsEvents365Url(rawUrl, homeName),
       };
     });
-  } catch {
+  } catch (err: any) {
     clearTimeout(timeoutId);
+    console.error(`SE365 fetch error (tournament ${tournamentId}, page ${page}):`, err?.message || err);
     return [];
   }
 }
@@ -130,6 +132,11 @@ async function fetchTournamentPages(tournamentId: number, authHeader: string) {
 
 export async function fetchSportsEvents365Matches() {
   if (!API_USERNAME || !API_PASSWORD || !API_KEY) {
+    console.error("SE365 saknar miljövariabler:", {
+      hasUsername: Boolean(API_USERNAME),
+      hasPassword: Boolean(API_PASSWORD),
+      hasApiKey: Boolean(API_KEY),
+    });
     return {
       success: false,
       count: 0,
