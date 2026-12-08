@@ -50,7 +50,7 @@ function cleanTeamName(name: string): string {
 }
 
 async function fetchTournamentPage(tournamentId: number, page: number, authHeader: string) {
-  const url = `${BASE_URL}/events/tournament/${tournamentId}?apiKey=${API_KEY}&currency=EUR&page=${page}`;
+  const url = `${BASE_URL}/events/tournament/${tournamentId}?apiKey=${API_KEY}&page=${page}`;
 
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), PAGE_TIMEOUT_MS);
