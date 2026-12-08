@@ -396,7 +396,7 @@ async function getMatchesData(limit = 0, leagueFilter = "") {
       id: `${matchId}-olka`,
       merchantName: "OLKA Express",
       rating: 4.8,
-      reviewsCount: 850,
+      reviewsCount: 4300,
       section: "Officiell partner",
       category: "Standard / VIP",
       priceSEK: lowestOtherPrice,
